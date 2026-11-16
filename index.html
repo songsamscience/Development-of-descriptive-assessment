@@ -2925,14 +2925,29 @@ html[data-theme="dark"] .prompt-out { background: #0e1424; }
       <div><h2>학기 선택 → 단원 입력 → 수행평가 주제</h2><p class="desc">수업 범위와 주제를 구체적으로 알려 줄수록 활동·평가 요소·루브릭이 우리 수업에 맞춰집니다. 입력 즉시 지시문에 반영됩니다.</p></div>
     </div>
 
-    <div class="grid g3">
-      <div class="field"><label>학년</label>
-        <select data-k="g_grade" data-agent2="1">
-          <option value="1">중학교 1학년</option>
-          <option value="2" selected>중학교 2학년</option>
-          <option value="3">중학교 3학년</option>
+    <div class="grid g4">
+      <div class="field"><label>학년도</label>
+        <select data-k="g_year" data-agent2="1" id="g_year">
+          <option value="2026">2026학년도</option>
+          <option value="2027" selected>2027학년도</option>
+          <option value="2028">2028학년도</option>
         </select>
-        <p class="hint">3학년을 고르면 지시문의 교육과정 표기가 <b>2015 개정</b>으로 바뀝니다.</p>
+        <p class="hint" id="g_yearHint">2027학년도부터 중1~고3 모두 <b>2022 개정</b> 교육과정입니다.</p>
+      </div>
+      <div class="field"><label>학년</label>
+        <select data-k="g_grade" data-agent2="1" id="g_grade">
+          <optgroup label="중학교">
+            <option value="1">중학교 1학년</option>
+            <option value="2" selected>중학교 2학년</option>
+            <option value="3">중학교 3학년</option>
+          </optgroup>
+          <optgroup label="고등학교">
+            <option value="h1">고등학교 1학년</option>
+            <option value="h2">고등학교 2학년</option>
+            <option value="h3">고등학교 3학년</option>
+          </optgroup>
+        </select>
+        <p class="hint" id="g_gradeHint">학년에 맞는 교육과정·성적 산출 방식이 지시문에 들어갑니다.</p>
       </div>
       <div class="field"><label>학기</label>
         <div class="pillset" data-radioset="g_sem" data-k="g_sem" data-agent2="1">
@@ -2941,8 +2956,8 @@ html[data-theme="dark"] .prompt-out { background: #0e1424; }
         </div>
       </div>
       <div class="field"><label>과목명</label>
-        <input type="text" data-k="g_course" data-agent2="1" value="과학" placeholder="예) 과학 / 통합과학 / 물리학">
-        <p class="hint">지시문의 이름과 역할 문장에 그대로 들어갑니다.</p>
+        <input type="text" id="g_course" data-k="g_course" data-agent2="1" value="과학" placeholder="예) 과학 / 통합과학 / 물리학">
+        <p class="hint" id="g_courseHint">지시문의 이름과 역할 문장에 그대로 들어갑니다.</p>
       </div>
     </div>
     <div class="grid g3">
@@ -3212,6 +3227,6 @@ html[data-theme="dark"] .prompt-out { background: #0e1424; }
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="assets/standards.js?v=20261105a"></script>
-<script src="assets/app.js?v=20261105a"></script>
+<script src="assets/app.js?v=20261116b"></script>
 </body>
 </html>

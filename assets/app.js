@@ -567,6 +567,7 @@ function bindFields() {
       state.f[k] = el.value; autosave();
       if (el.hasAttribute('data-agent')) buildPrompt();
       if (el.hasAttribute('data-agentq')) buildQuickPrompt();
+      if (k === 'g_grade') syncPlanCourse();
       if (el.hasAttribute('data-agent2')) buildPlanPrompt();
       if (k === 'r_levels' || k === 'r_label') { relabelAll(); renderRubric(); renderHolistic(); renderLevelFeedback(); }
       scheduleStatus();
@@ -2610,6 +2611,76 @@ function planLessons() {
   return { weeks: w, hours: h, total: w * h };
 }
 
+/* 학년 값 : 중학교 '1'·'2'·'3', 고등학교 'h1'·'h2'·'h3'.
+   예전 버전에서 저장한 '1'~'3'은 그대로 중학교로 읽는다.
+   학년도 : 2026학년도까지는 중3·고3이 2015 개정, 2027학년도부터는 모든 학년이 2022 개정. */
+function planGradeInfo() {
+  var raw = String(F('g_grade') || '2');
+  var hs = raw.charAt(0) === 'h';
+  var num = raw.replace(/\D/g, '');
+  if (!/^[123]$/.test(num)) num = '2';
+  var year = parseInt(F('g_year'), 10);
+  if (isNaN(year) || year < 2025 || year > 2035) year = 2027;
+  return {
+    hs: hs,
+    num: num,
+    year: year,
+    school: hs ? '고등학교' : '중학교',
+    short: (hs ? '고' : '중') + num,
+    label: (hs ? '고등학교 ' : '중학교 ') + num + '학년',
+    rev: (num === '3' && year <= 2026) ? '2015 개정' : '2022 개정',
+    /* 학교급을 바꿀 때 과목명 칸에 넣는 기본값. 고2·3은 과목이 여럿이라 비워 두고 예시만 보인다. */
+    defCourse: hs ? (num === '1' ? '통합과학' : '') : '과학'
+  };
+}
+
+/* 과목명 칸의 예시·안내를 학년에 맞춘다. */
+function planGradeHints(g) {
+  var course = $('#g_course'), hint = $('#g_courseHint'), gHint = $('#g_gradeHint'), yHint = $('#g_yearHint');
+  var old = g.rev === '2015 개정';
+  var ph, tip, gh;
+  if (!g.hs) {
+    ph = '예) 과학';
+    tip = '지시문의 이름과 역할 문장에 그대로 들어갑니다.';
+    gh = old ? g.year + '학년도 중3은 <b>2015 개정</b> 교육과정으로 지시문을 만듭니다.'
+             : '중학교는 <b>2022 개정</b> 교육과정 · 성취도 A~E로 지시문을 만듭니다.';
+  } else if (g.num === '1') {
+    ph = '예) 통합과학1 / 통합과학2 / 과학탐구실험1';
+    tip = '고1 공통과목명을 적으세요. 지시문의 이름과 역할 문장에 그대로 들어갑니다.';
+    gh = '고1은 <b>공통과목 이수 기준·최소 성취수준 보장지도·석차등급(5등급)</b>이 지시문에 함께 들어갑니다.';
+  } else if (!old) {
+    ph = '예) 물리학 / 화학 / 생명과학 / 지구과학 / 역학과 에너지';
+    tip = '고' + g.num + ' 선택 과목명을 적으세요. 지시문의 이름과 역할 문장에 그대로 들어갑니다.';
+    gh = (g.num === '3' ? '고3은' : '고2는') + ' <b>선택과목 이수 기준·석차등급(5등급)</b>이 지시문에 함께 들어갑니다.';
+  } else {
+    ph = '예) 물리학Ⅱ / 화학Ⅰ / 생명과학Ⅱ / 지구과학Ⅰ';
+    tip = '고3 선택 과목명을 적으세요. Ⅰ(일반선택)·Ⅱ(진로선택)에 따라 성적 산출 방식이 달라집니다.';
+    gh = g.year + '학년도 고3은 <b>2015 개정</b> 기준(일반선택 9등급 · 진로선택 A~C 3단계)으로 지시문을 만듭니다.';
+  }
+  if (course) course.placeholder = ph;
+  if (hint) hint.textContent = tip;
+  if (gHint) gHint.innerHTML = gh;
+  if (yHint) yHint.innerHTML = g.year <= 2026
+    ? g.year + '학년도는 중3·고3만 <b>2015 개정</b>, 나머지 학년은 2022 개정입니다.'
+    : '2027학년도부터 중1~고3 모두 <b>2022 개정</b> 교육과정입니다.';
+}
+
+/* 학년을 바꿀 때 과목명이 기본값(과학·통합과학·빈칸) 그대로면 새 학교급의 기본값으로 바꾼다.
+   교사가 직접 적은 과목명은 건드리지 않는다. */
+function syncPlanCourse() {
+  var g = planGradeInfo();
+  var el = $('#g_course');
+  if (el) {
+    var cur = String(el.value || '').trim();
+    if (['', '과학', '통합과학'].indexOf(cur) >= 0 && cur !== g.defCourse) {
+      el.value = g.defCourse;
+      state.f.g_course = g.defCourse;
+      autosave();
+    }
+  }
+  planGradeHints(g);
+}
+
 function planCell(value) {
   return String(value || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\|/g, '&#124;').replace(/[\r\n]+/g, ' / ');
 }
@@ -2619,7 +2690,8 @@ function buildPlanPrompt() {
   var out = $('#planPromptOut'); if (!out) return;
 
   var d = planNums();
-  var grade = F('g_grade') || '2';
+  var gi = planGradeInfo();
+  planGradeHints(gi);
   var sem = F('g_sem') || '1';
   /* 과목명·단원명은 따로 입력받는다.
      예전 버전에서 “과학 (물질의 상태 변화)” 한 칸에 저장해 둔 값도 그대로 살려 쓴다. */
@@ -2630,13 +2702,15 @@ function buildPlanPrompt() {
   if (!Object.prototype.hasOwnProperty.call(state.f, 'g_unit') && isBlank(unit) && !isBlank(legacy) && legacy.indexOf('(') >= 0) {
     unit = legacy.split('(').slice(1).join('(').replace(/\)\s*$/, '').trim();
   }
-  if (isBlank(course)) course = '과학';
-  var units = String(unit || '').split(/[,，、;；\n]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+  if (isBlank(course)) course = (gi.hs && gi.num === '1') ? '통합과학' : '과학';
+  /* 고등학교인데 과목명이 ‘과학’뿐이면 실제 과목을 추정하게 한다. */
+  var courseVague = gi.hs && course.trim() === '과학';
+  var units =String(unit || '').split(/[,，、;；\n]+/).map(function (x) { return x.trim(); }).filter(Boolean);
   var unitText = units.join(', ');
   var subject = units.length ? course + ' (' + unitText + ')' : course;
   var subjectOnly = course.trim();
-  var rev = (grade === '3') ? '2015 개정' : '2022 개정';
-  var head = '중학교 ' + grade + '학년 ' + sem + '학기 ' + subject;
+  var rev = gi.rev;
+  var head = gi.label + ' ' + sem + '학기 ' + subject;
   var extra = F('g_extra');
   var lesson = planLessons();
   var deliver = F('g_deliver') === 'split' ? 'split' : 'once';
@@ -2644,7 +2718,7 @@ function buildPlanPrompt() {
   var unitLabel = $('#gUnitLabel');
   if (unitLabel) unitLabel.innerHTML = esc(sem) + '학기 수업 단원명 <span class="tag b">입력 추천</span>';
   var scopeStatus = $('#g_scopeStatus');
-  if (scopeStatus) scopeStatus.textContent = '중' + grade + ' · ' + sem + '학기 · ' + subjectOnly + ' · ' +
+  if (scopeStatus) scopeStatus.textContent = gi.year + '학년도 · ' + gi.short + ' · ' + sem + '학기 · ' + subjectOnly + (courseVague ? '(과목명 입력 추천)' : '') + ' · ' +
     (units.length ? '단원 ' + units.length + '개 반영: ' + unitText : '해당 학기의 단원명을 입력하면 수업·평가 범위가 더 정확해집니다.');
   var promptStatus = $('#g_promptStatus');
   if (promptStatus) promptStatus.textContent = sem + '학기 · ' + lesson.weeks + '주 × ' + lesson.hours + '시수 = ' + lesson.total + '차시 · 단원 ' + units.length + '개 · 수행평가 ' + d.tasks.length + '개 · 세부 주제 ' + topicCount + '개 반영' +
@@ -2653,10 +2727,10 @@ function buildPlanPrompt() {
 
   var t = [];
   t.push('# Name');
-  t.push('중학교 ' + grade + '학년 ' + sem + '학기 ' + subjectOnly + ' 교수학습·평가 계획 도우미');
+  t.push(gi.label + ' ' + sem + '학기 ' + subjectOnly + ' 교수학습·평가 계획 도우미');
   t.push('');
   t.push('# Role');
-  t.push('당신은 20년 이상 경력의 중학교 교사이자 과정 중심 평가와 ' + rev + ' 교육과정 전문 컨설턴트입니다.');
+  t.push('당신은 20년 이상 경력의 ' + gi.school + ' 교사이자 ' + (gi.hs && rev === '2022 개정' ? '과정 중심 평가·고교학점제와 ' : '과정 중심 평가와 ') + rev + ' 교육과정 전문 컨설턴트입니다.');
   t.push('지금부터 ' + rev + ' 교육과정 성취기준에 근거하여 **[' + head + ']**의 한 학기 교수학습·평가 계획서를 아래 다섯 개 파트의 마크다운 표로 작성하십시오.');
   t.push('');
   t.push('# 최우선 규칙 — 되묻지 않는다');
@@ -2672,7 +2746,10 @@ function buildPlanPrompt() {
   }
   t.push('');
   t.push('# 수업 범위 — 입력한 학기와 단원을 우선');
-  t.push('- 대상: 중학교 ' + grade + '학년 / ' + sem + '학기 / ' + subjectOnly);
+  t.push('- 대상: ' + gi.year + '학년도 / ' + gi.label + ' / ' + sem + '학기 / ' + subjectOnly + ' (' + rev + ' 교육과정)');
+  if (courseVague) {
+    t.push('- 과목명이 ‘과학’으로만 입력되었다. 입력한 단원명으로 실제 과목(예: ' + (rev === '2015 개정' ? '물리학Ⅱ, 화학Ⅰ' : '물리학, 화학') + ')을 추정해 (추정)으로 표시하고 “교사 확인 필요” 목록에 모을 것.');
+  }
   if (units.length) {
     t.push('- 이번 학기 수업 단원: ' + unitText);
     t.push('- 위 단원을 입력 순서대로 수업·평가 범위로 삼고 운영 계획, 성취기준, 수행평가 주제와 루브릭에 일관되게 연결할 것. 학년·학기만 보고 다른 단원을 임의로 추가하거나 바꾸지 말 것.');
@@ -2682,7 +2759,7 @@ function buildPlanPrompt() {
     t.push('- 결과 첫머리에 “1학기 또는 2학기를 선택한 뒤 실제 수업 단원명을 입력하면 더 정확한 계획을 만들 수 있습니다.”라고 짧게 안내할 것.');
   }
   t.push('- **학기 규모: ' + lesson.weeks + '주 × 주당 ' + lesson.hours + '시수 = 총 ' + lesson.total + '차시.** 1번 운영 계획표의 차시 합계가 이 값을 넘지 않게 배분하고, 표 아래에 배분한 차시의 합계를 적어 검산 결과를 보일 것.');
-  t.push('- 월·주 배분은 선택한 ' + sem + '학기와 제공된 학교 학사일정을 기준으로 한다. 일정 자료가 없으면 (가정)으로 표시하고 확인 목록에 모을 것.');
+  t.push('- 월·주 배분은 선택한 ' + gi.year + '학년도 ' + sem + '학기와 제공된 학교 학사일정을 기준으로 한다. 일정 자료가 없으면 (가정)으로 표시하고 확인 목록에 모을 것.');
   t.push('- 평가 주간(중간·기말고사)과 수행평가 실시 주를 운영 계획표에 명시할 것.');
   t.push('');
   t.push('# Core Guidelines');
@@ -2700,6 +2777,23 @@ function buildPlanPrompt() {
   t.push('- **실험·실습 평가**를 수행평가 안에 반드시 포함할 것.');
   t.push('- **금지 사항** 단편적 지식 암기 평가, 가정에서 해 오는 과제형 수행평가. 모든 수행평가는 수업 중 실시간 과정 평가로 설계할 것.');
   t.push('');
+  if (gi.hs) {
+    t.push('## 고등학교 성적 처리와 이수 기준 (해당 연도 시·도교육청 지침·학교 학업성적관리규정과 다르면 그 규정을 따를 것)');
+    if (rev === '2022 개정') {
+      if (gi.num === '1') {
+        t.push('- **이수 기준(공통과목)** 출석률 3분의 2 이상과 학업성취율 40% 이상을 함께 충족해야 과목을 이수한다.');
+        t.push('- **최소 성취수준 보장지도** 학업성취율 40% 미만이 예상되는 학생을 수업 중 형성평가·관찰로 일찍 찾아 돕는 예방지도와, 학기 말 미도달 학생을 위한 보충지도 계획을 2번 표 아래에 작성할 것.');
+      } else {
+        t.push('- **이수 기준(선택과목)** 출석률 3분의 2 이상을 기준으로 한다. 학업성취율 기준의 적용 여부는 해당 연도 지침으로 확인하고 “교사 확인 필요” 목록에 적을 것.');
+        t.push('- **학습 결손 예방** 성취가 낮은 학생을 수업 중 형성평가·관찰로 일찍 찾아 돕는 예방지도 방안을 2번 표 아래에 작성할 것.');
+      }
+      t.push('- **성적 산출** 성취도(A~E)와 석차등급(5등급)을 함께 산출한다. 사회·과학 융합선택 과목(과학의 역사와 문화, 기후변화와 환경생태, 융합과학 탐구 등)과 과학탐구실험은 석차등급 없이 성취도만 산출한다.');
+    } else {
+      t.push('- **성적 산출** 일반선택 과목(물리학Ⅰ 등)은 성취도(A~E)와 석차등급(9등급)을, 진로선택 과목(물리학Ⅱ, 과학사, 생활과 과학, 융합과학 등)은 성취도 3단계(A~C)와 성취도별 분포비율을 산출한다.');
+      t.push('- 진로선택 과목이면 2번 성취수준 표와 4번 루브릭을 A~C 3단계로 바꾸어 작성할 것.');
+    }
+    t.push('');
+  }
   t.push('## 수행평가 주제를 구체화하는 방법');
   t.push('- 평가 영역은 평가 방식, 세부 수행평가 주제는 학생이 실제로 탐구할 내용이다. 둘을 구분하여 아래 세부 계획에 모두 기재할 것.');
   t.push('- 입력한 한 줄 주제를 그대로 출발점으로 삼아 수업 중 활동 절차, 학생 산출물, 관찰할 수행 증거, 평가 요소 2~4개, 주제에 맞는 수준별 루브릭으로 확장할 것. 영역명만 반복하는 일반적인 루브릭은 쓰지 말 것.');
@@ -2742,6 +2836,11 @@ function buildPlanPrompt() {
   t.push('4. 수행평가에 실험·실습이 하나 이상 포함되었는가. 가정에서 해 오는 과제형 수행평가가 섞이지 않았는가.');
   t.push('5. 루브릭의 수준 진술이 분량·개수가 아니라 질적 차이로 구분되며, 인접 수준끼리 겹치지 않는가.');
   t.push('6. 성취기준 코드가 원문에서 확인된 것인가. 확인할 수 없으면 “원문 확인 필요”로 표시했는가.');
+  if (gi.hs) {
+    if (rev !== '2022 개정') t.push('7. 과목 유형(일반선택·진로선택)에 맞는 성취도 단계로 2번·4번 표를 작성했는가.');
+    else if (gi.num === '1') t.push('7. 최소 성취수준 보장지도(예방지도·보충지도) 계획이 2번 표 아래에 들어갔는가.');
+    else t.push('7. 학습 결손 예방지도 방안이 2번 표 아래에 들어갔는가.');
+  }
   t.push('어긋나는 곳은 고친 뒤 최종본만 출력한다.');
   t.push('');
   t.push('# Output Format');
@@ -2756,12 +2855,23 @@ function buildPlanPrompt() {
   t.push('표 아래에 `배분한 차시 합계 : ○○차시 / 총 ' + lesson.total + '차시`를 적으십시오.');
   t.push('');
   t.push('### 2. 평가 개요 및 학기 단위 성취수준');
-  t.push('- **성적 산출** 성취도 5단계(A–B–C–D–E)');
+  if (!gi.hs) t.push('- **성적 산출** 성취도 5단계(A–B–C–D–E)');
+  else if (rev === '2022 개정') t.push('- **성적 산출** 성취도 5단계(A–E) + 석차등급 5등급 (사회·과학 융합선택과 과학탐구실험은 성취도만)');
+  else t.push('- **성적 산출** 일반선택: 성취도 5단계(A–E) + 석차등급 9등급 / 진로선택: 성취도 3단계(A–C) + 성취도별 분포비율');
   t.push('');
   t.push('| 성취수준 | 학기 단위 종합 성취수준 진술 (지식·이해 / 과정·기능 / 가치·태도 융합) |');
   t.push('|:---:|---|');
   ['A', 'B', 'C', 'D', 'E'].forEach(function (L) { t.push('| ' + L + ' |  |'); });
   t.push('');
+  if (gi.hs && rev === '2022 개정') {
+    t.push(gi.num === '1' ? '**최소 성취수준 보장지도 계획**' : '**학습 결손 예방지도 계획**');
+    t.push('');
+    t.push('| 구분 | 대상 학생 판단 기준 | 시기 | 지도 방법 |');
+    t.push('|---|---|---|---|');
+    t.push('| 예방지도 |  |  |  |');
+    if (gi.num === '1') t.push('| 보충지도 |  |  |  |');
+    t.push('');
+  }
   t.push('### 3. 평가 영역 및 반영 비율');
   t.push('| 평가 영역 | 고사 / 영역명 | 세부 수행평가 주제 | 반영 비율 | 만점 | 관련 성취기준 |');
   t.push('|---|---|---|:---:|:---:|---|');
